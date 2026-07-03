@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "org.inventivetalent.tessera"
-version = "26.6.1-SNAPSHOT"
+version = "26.6.1"
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(25))
