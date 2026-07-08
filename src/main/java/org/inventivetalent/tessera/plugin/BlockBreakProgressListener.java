@@ -1,5 +1,6 @@
 package org.inventivetalent.tessera.plugin;
 
+import org.inventivetalent.tessera.api.effect.ShatterContext;
 import org.inventivetalent.tessera.assemble.BlockGeometry;
 import org.inventivetalent.tessera.assemble.FakeBlockFactory;
 import org.inventivetalent.tessera.core.*;
@@ -267,7 +268,7 @@ public final class BlockBreakProgressListener implements Listener {
                 FakeBlockFactory.PreloadPlan plan;
                 try {
                     plan = factory.completePlan(breakLoc, preload.bakeKey(),
-                            preload.blockRotation(), cfg.fillInterior(), eyeDir,
+                            preload.blockRotation(), effectiveFillInterior(cfg), eyeDir,
                             preload.prespawnedChunks(), preload.session());
                 } catch (RuntimeException re) {
                     preload.session().close();
@@ -367,6 +368,16 @@ public final class BlockBreakProgressListener implements Listener {
         return min > 0 && estimateBreakDurationMs(block, player) < min;
     }
 
+    /**
+     * Interior fill applies when the server config asks for it <em>or</em> a
+     * registered break-effect provider requests it (a provider that animates
+     * the whole block wants a solid lattice even on servers that keep the
+     * built-in effect hollow).
+     */
+    private boolean effectiveFillInterior(TesseraConfig cfg) {
+        return cfg.fillInterior() || plugin.breakEffectProviders().wantsInteriorFill();
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
@@ -414,7 +425,7 @@ public final class BlockBreakProgressListener implements Listener {
         FakeBlockFactory.PreloadPlan plan;
         try {
             plan = factory.preloadAndPending(player, breakLoc, bakeKey, blockRotation,
-                    cfg.fillInterior(), eyeDir);
+                    effectiveFillInterior(cfg), eyeDir);
         } catch (RuntimeException re) {
             active.decrementAndGet();
             plugin.getLogger().warning("Failed to spawn FakeBlock for " + bakeKey + ": " + re.getMessage());
@@ -631,6 +642,8 @@ public final class BlockBreakProgressListener implements Listener {
         TrackedBreak tb = tracker.remove(posKey);
         if (tb == null) return;
         cancelReverseTask(tb);
+        cancelSmoothTask(tb);
+        cancelPendingSpawnTask(tb);
         if (tb.barrierSent) {
             Player p = Bukkit.getPlayer(tb.currentPlayerId);
             if (p != null) {
@@ -643,10 +656,90 @@ public final class BlockBreakProgressListener implements Listener {
             }
             tb.barrierSent = false;
         }
-        disposeImmediate(tb, /*restoreBlock=*/ false);
         clearPreloadsAt(posKey);
+        if (handOffToProvider(tb)) {
+            if (plugin.tesseraConfig().debug()) plugin.getLogger().info(
+                    "[" + ts() + "] [debug-progress] real-break-handoff " + tb.key + " at " + posKey
+                            + " chunks=" + tb.fakeBlock.chunks().size());
+            return;
+        }
+        disposeImmediate(tb, /*restoreBlock=*/ false);
         if (plugin.tesseraConfig().debug()) plugin.getLogger().info(
                 "[" + ts() + "] [debug-progress] real-break " + tb.key + " at " + posKey);
+    }
+
+    /**
+     * Offer the surviving lattice to a registered break-effect provider
+     * instead of disposing it. The wave consumed the near-side chunks; what
+     * the provider receives is the material that was still un-mined at the
+     * moment the block actually broke:
+     * <ol>
+     *   <li>all still-pending chunks (back faces + interior) are spawned in
+     *       one batch, at the shell factor matching the current lattice;</li>
+     *   <li>the spawn-time shell compression is undone if it hadn't been —
+     *       the real block is gone at this instant, so there is nothing to
+     *       z-fight with. Rescaling reads the actual per-chunk transform
+     *       scales (not the wave-tracking arrays, whose freshly-spawned
+     *       interior slots hold a sentinel);</li>
+     *   <li>chunks the wave shrank to invisibility but hadn't culled yet are
+     *       despawned, so mined-away material stays gone.</li>
+     * </ol>
+     * Returns false (leaving teardown to the caller) when no provider is
+     * registered or the provider declines.
+     */
+    private boolean handOffToProvider(TrackedBreak tb) {
+        BreakEffectProviders providers = plugin.breakEffectProviders();
+        if (!providers.hasProvider() || tb.fakeBlock.despawned()) return false;
+
+        materializeRemainder(tb);
+
+        if (!tb.shellExpanded) {
+            float[] actual = DirectionalShrinkEffect.captureBaseScales(tb.fakeBlock);
+            DirectionalShrinkEffect.rescaleShell(tb.fakeBlock, actual, actual.clone(),
+                    1f / FakeBlockFactory.INITIAL_SHELL_COMPRESSION, 0, null);
+            tb.shellExpanded = true;
+        }
+
+        float minScale = (float) plugin.tesseraConfig().progressMinDelta();
+        for (ChunkRef ref : tb.fakeBlock.chunks()) {
+            if (ref.handle().isAlive()
+                    && ref.handle().getTransformation().getScale().x() < minScale) {
+                ref.handle().despawn();
+            }
+        }
+
+        ShatterContext context = new ShatterContext(
+                Bukkit.getPlayer(tb.currentPlayerId), tb.eyeDir,
+                tb.originalBlockData, ShatterContext.Mode.PROGRESS);
+        return providers.dispatch(tb.fakeBlock, context);
+    }
+
+    /**
+     * Spawn every remaining pending chunk of {@code tb} in one batch,
+     * appending to the FakeBlock's chunk list. Sized for the worst case of
+     * gridN³ chunks; at the default gridN=4 that's at most 64. The
+     * wave-tracking arrays are deliberately not updated — after a handoff the
+     * progress machinery never touches this tracker again.
+     */
+    private void materializeRemainder(TrackedBreak tb) {
+        List<FakeBlockFactory.PendingChunkSpec> pending = tb.pendingChunks;
+        if (pending == null || pending.isEmpty()) return;
+        tb.pendingChunks = new ArrayList<>();
+
+        float shellFactor = tb.shellExpanded ? 1.0f : FakeBlockFactory.INITIAL_SHELL_COMPRESSION;
+        FakeBlockFactory.PendingChunkSpec donor = null;
+        for (FakeBlockFactory.PendingChunkSpec s : pending) {
+            if (s.interior()) { donor = s; break; }
+        }
+        FakeBlockFactory.PendingSpawnContext ctx = factory.beginPendingBatch(tb.fakeBlock, donor);
+        for (FakeBlockFactory.PendingChunkSpec spec : pending) {
+            try {
+                tb.fakeBlock.chunks().add(factory.spawnPendingChunk(ctx, spec, shellFactor));
+            } catch (RuntimeException re) {
+                plugin.getLogger().warning(
+                        "handoff spawn failed for " + spec.coord() + ": " + re.getMessage());
+            }
+        }
     }
 
     public boolean isTracked(BlockPosKey posKey) {

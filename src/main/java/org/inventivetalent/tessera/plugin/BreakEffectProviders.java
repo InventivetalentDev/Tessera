@@ -79,6 +79,15 @@ public final class BreakEffectProviders implements Listener {
         return true;
     }
 
+    /**
+     * True while a provider is registered. Callers with expensive handoff prep
+     * (materializing pending chunks, decompressing the shell) check this first
+     * so the work only happens when someone can claim it.
+     */
+    public boolean hasProvider() {
+        return current != null;
+    }
+
     /** True when the registered provider requests interior fill for spawned lattices. */
     public boolean wantsInteriorFill() {
         Registration reg = current;
