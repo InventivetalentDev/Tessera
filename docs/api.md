@@ -136,6 +136,69 @@ public void onBaked(TesseraBlockBakedEvent event) {
 }
 ```
 
+## Replacing the break animation (API v2)
+
+A plugin can take over the animation Tessera plays when a block breaks by
+registering a **break-effect provider**. Tessera still does everything up to
+that moment — gating, variant rotation, lattice spawning, the progress-driven
+mining wave, per-viewer transport — and then offers the surviving fragments to
+your provider instead of running its built-in collapse:
+
+```java
+TesseraApi tessera = Tessera.api();
+if (tessera == null || tessera.apiVersion() < 2) {
+    getLogger().severe("Tessera with API v2 required");
+    return;
+}
+tessera.registerBreakEffectProvider(this, new BreakEffectProvider() {
+    @Override
+    public boolean onBlockShatter(ShatterHandle handle, ShatterContext ctx) {
+        for (ShatterChunk chunk : handle.chunks()) {
+            // animate: chunk.setPose(centerOffset, tumble, scale, delay, interp)
+        }
+        // you now own the fragments — despawn when the effect is done:
+        Bukkit.getScheduler().runTaskLater(plugin, handle::despawn, 40L);
+        return true;   // claimed; false = let the built-in effect run
+    }
+
+    @Override
+    public boolean wantsInteriorFill() {
+        return true;   // solid lattice even if animation.fillInterior is off
+    }
+});
+```
+
+The contract, briefly:
+
+- **One slot, first-wins.** A second plugin's registration fails with a log
+  line; two providers fighting over the same break can't be reconciled. The
+  provider is detached automatically when its plugin disables.
+- **Claim = own the despawn.** Return `true` and you must eventually call
+  `handle.despawn()` — that removes the fragments and frees Tessera's
+  concurrency slot. As a backstop, Tessera force-despawns a claimed break
+  after `limits.providerMaxEffectDurationMs` (config, default 10s);
+  `despawn()` is idempotent so a well-behaved provider never notices.
+- **Decline = built-in effect.** Return `false` (or throw — logged once) and
+  Tessera animates the break exactly as if no provider were registered.
+- **Progress mode hands over the remainder.** With the default
+  `animation.mode: progress`, the mining wave consumes fragments while the
+  player digs; on the real break your provider receives only what survived,
+  positioned and scaled mid-wave. `ShatterContext.mode()` tells you which
+  path you're on.
+- **Pose, don't recompute.** `ShatterChunk.setPose(centerOffset, tumble,
+  scale, delayTicks, durationTicks)` places a fragment's cube center relative
+  to `handle.origin()` with a world-space rotation on top of the blockstate
+  orientation. The player-head model's render-offset compensation is
+  re-solved internally — with the raw `setTransformation` escape hatch,
+  rotating the left rotation makes fragments orbit off-center. A positive
+  `durationTicks` rides the client's display interpolation, so a handful of
+  poses per second animates smoothly with no per-tick server work.
+- **Main thread only**, like the rest of the break pipeline. Fragments are
+  visible only to the breaker (`ShatterContext.breaker()`).
+
+In-game check: `/tessera test stone` routes through the registered provider;
+`/tessera test stone builtin` forces the built-in effect for comparison.
+
 ## Versioning
 
 `TesseraApi.VERSION` (and `apiVersion()`) is bumped on incompatible changes. The
