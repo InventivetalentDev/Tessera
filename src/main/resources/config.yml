@@ -89,6 +89,11 @@ limits:
   # Hard cap on concurrent FakeBlocks (sub-block effect entities).
   # Excess block-break events fall back to the vanilla animation.
   maxConcurrentFakeBlocks: 8
+  # Ceiling (ms) for break effects run by an external break-effect provider
+  # (extension API). If a provider hasn't despawned a claimed break by then,
+  # Tessera despawns it to reclaim the concurrency slot. Irrelevant unless a
+  # plugin registers a provider.
+  providerMaxEffectDurationMs: 10000
 
 animation:
   # When the chunked animation plays.

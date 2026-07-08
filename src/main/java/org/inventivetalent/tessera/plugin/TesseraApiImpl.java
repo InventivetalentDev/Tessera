@@ -1,10 +1,12 @@
 package org.inventivetalent.tessera.plugin;
 
 import org.bukkit.block.data.BlockData;
+import org.bukkit.plugin.Plugin;
 import org.inventivetalent.tessera.api.BakeOutcome;
 import org.inventivetalent.tessera.api.ChunkLayout;
 import org.inventivetalent.tessera.api.SkinPayload;
 import org.inventivetalent.tessera.api.TesseraApi;
+import org.inventivetalent.tessera.api.effect.BreakEffectProvider;
 import org.inventivetalent.tessera.assemble.FakeBlockFactory;
 import org.inventivetalent.tessera.core.BakeKey;
 import org.inventivetalent.tessera.core.BlockKey;
@@ -107,5 +109,15 @@ final class TesseraApiImpl implements TesseraApi {
     public boolean canBakeNewBlocks() {
         TesseraConfig cfg = plugin.tesseraConfig();
         return cfg.hasLicense() || !cfg.mineskinApiKey().isBlank();
+    }
+
+    @Override
+    public boolean registerBreakEffectProvider(Plugin owner, BreakEffectProvider provider) {
+        return plugin.breakEffectProviders().register(owner, provider);
+    }
+
+    @Override
+    public boolean unregisterBreakEffectProvider(BreakEffectProvider provider) {
+        return plugin.breakEffectProviders().unregister(provider);
     }
 }

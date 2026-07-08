@@ -50,6 +50,7 @@ class TesseraConfigTest {
         TesseraConfig cfg = parse("");
         assertEquals(4, cfg.chunkGridSize());
         assertEquals(8, cfg.maxConcurrentFakeBlocks());
+        assertEquals(10_000L, cfg.providerMaxEffectDurationMs());
         assertEquals(AnimationMode.PROGRESS, cfg.animationMode());
         assertEquals(CollapseStyle.POP, cfg.collapseStyle());
         assertEquals(600, cfg.effectDurationMs());
