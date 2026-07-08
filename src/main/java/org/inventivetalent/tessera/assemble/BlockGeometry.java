@@ -142,4 +142,33 @@ public final class BlockGeometry {
     public Quaternionf blockRotation() {
         return new Quaternionf(blockRotation);
     }
+
+    /**
+     * Translation that puts a chunk cube's geometric center at
+     * {@code worldCenterOffset} (relative to the display's entity location)
+     * for an <em>arbitrary</em> left rotation — unlike
+     * {@link #translationFor(ChunkCoord, Quaternionf, float)}, which assumes
+     * the left rotation is this geometry's block rotation and derives the
+     * center from the grid cell.
+     *
+     * <p>{@code worldVertex = entityLocation + T + L*S*R*v}, so the rendered
+     * cube center sits at {@code T + L*S*R*CUBE_CENTER_PRE}. Solving for the
+     * requested center: {@code T = worldCenterOffset - L*(R*CUBE_CENTER_PRE)*s}.
+     * Callers animating a chunk (moving or spinning it after spawn) must
+     * recompute {@code T} with this whenever {@code L} or the scale changes,
+     * or the cube orbits its own center instead of rotating in place.
+     *
+     * <p>Pure function of its arguments plus the tunable
+     * {@link #cubeCenterPre()}; safe from any thread that isn't concurrently
+     * re-tuning the center via {@code /tessera debug center}.
+     */
+    public static Vector3f poseTranslation(Vector3f worldCenterOffset,
+                                           Quaternionf leftRotation,
+                                           Quaternionf faceRot,
+                                           float scale) {
+        Vector3f disp = new Quaternionf(faceRot).transform(new Vector3f(CUBE_CENTER_PRE));
+        disp.mul(scale);
+        new Quaternionf(leftRotation).transform(disp);
+        return new Vector3f(worldCenterOffset).sub(disp);
+    }
 }

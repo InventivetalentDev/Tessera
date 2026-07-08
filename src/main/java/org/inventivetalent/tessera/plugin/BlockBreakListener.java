@@ -4,6 +4,7 @@ import org.inventivetalent.tessera.assemble.FakeBlockFactory;
 import org.inventivetalent.tessera.core.BakeKey;
 import org.inventivetalent.tessera.core.BlockKey;
 import org.inventivetalent.tessera.core.FakeBlock;
+import org.inventivetalent.tessera.api.effect.ShatterContext;
 import org.inventivetalent.tessera.core.VariantKey;
 import org.inventivetalent.tessera.effect.EffectContext;
 import org.inventivetalent.tessera.effect.builtin.DirectionalShrinkEffect;
@@ -129,19 +130,27 @@ public final class BlockBreakListener implements Listener {
         String matchedKey = VariantKey.pickMatching(fullStateKey, registry.variantsFor(key).keySet());
         Quaternionf blockRotation = registry.rotationFor(key, matchedKey);
 
+        boolean fillInterior = cfg.fillInterior()
+                || plugin.breakEffectProviders().wantsInteriorFill();
         FakeBlock fb;
         try {
-            fb = factory.create(viewer, breakLoc, bakeKey, blockRotation, cfg.fillInterior(), eyeDir);
+            fb = factory.create(viewer, breakLoc, bakeKey, blockRotation, fillInterior, eyeDir);
         } catch (RuntimeException re) {
             active.decrementAndGet();
             plugin.getLogger().warning("Failed to spawn FakeBlock for " + bakeKey + ": " + re.getMessage());
             return;
         }
+        // The concurrency slot is held for exactly the FakeBlock's lifetime:
+        // whoever despawns it (the effect's scheduled cleanup, a break-effect
+        // provider, plugin shutdown, ...) releases the slot, so effects of any
+        // duration can't wedge the cap or release it early.
+        fb.onDespawn(active::decrementAndGet);
+
+        ShatterContext shatterContext = new ShatterContext(
+                viewer, eyeDir, blockData, ShatterContext.Mode.POST_BREAK);
+        if (plugin.breakEffectProviders().dispatch(fb, shatterContext)) return;
 
         EffectContext ctx = new EffectContext(eyeDir, System.currentTimeMillis(), cfg.effectDurationMs(), plugin);
         new DirectionalShrinkEffect(cfg.collapseStyle()).applyTimed(fb, ctx);
-
-        long despawnTicks = (cfg.effectDurationMs() / 50L) + 5L;
-        plugin.getServer().getScheduler().runTaskLater(plugin, active::decrementAndGet, despawnTicks);
     }
 }

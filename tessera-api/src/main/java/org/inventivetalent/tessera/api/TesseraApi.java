@@ -1,6 +1,8 @@
 package org.inventivetalent.tessera.api;
 
 import org.bukkit.block.data.BlockData;
+import org.bukkit.plugin.Plugin;
+import org.inventivetalent.tessera.api.effect.BreakEffectProvider;
 import org.inventivetalent.tessera.core.BakeKey;
 import org.inventivetalent.tessera.core.BlockKey;
 import org.inventivetalent.tessera.core.ChunkCoord;
@@ -39,8 +41,15 @@ import java.util.concurrent.CompletableFuture;
  */
 public interface TesseraApi {
 
-    /** Current API contract version. Bumped on incompatible changes. */
-    int VERSION = 1;
+    /**
+     * Current API contract version. Bumped on incompatible changes.
+     * <ul>
+     *   <li>v1 — read-only bake data: queries, layouts, on-demand bakes.</li>
+     *   <li>v2 — break-effect providers: plugins can replace the built-in
+     *       break animation ({@link #registerBreakEffectProvider}).</li>
+     * </ul>
+     */
+    int VERSION = 2;
 
     /** @return {@link #VERSION} of the running implementation. */
     int apiVersion();
@@ -102,4 +111,28 @@ public interface TesseraApi {
      * {@link BakeOutcome#NOT_CONFIGURED}.
      */
     boolean canBakeNewBlocks();
+
+    /**
+     * Register {@code provider} to replace Tessera's built-in break animation
+     * (see {@link BreakEffectProvider} for the contract). One slot,
+     * first-wins: registration fails (with a log line naming both plugins) if
+     * a different provider is already installed — two plugins fighting over
+     * the same break can't be reconciled. The provider is unregistered
+     * automatically when {@code owner} disables.
+     *
+     * <p>Main thread only.
+     *
+     * @param owner    the registering plugin, used for lifecycle + diagnostics
+     * @param provider the provider to install
+     * @return true if installed (or already installed by this exact provider)
+     */
+    boolean registerBreakEffectProvider(Plugin owner, BreakEffectProvider provider);
+
+    /**
+     * Remove {@code provider} if it is the currently registered one. Any
+     * breaks it still owns are despawned. Main thread only.
+     *
+     * @return true if it was the registered provider
+     */
+    boolean unregisterBreakEffectProvider(BreakEffectProvider provider);
 }

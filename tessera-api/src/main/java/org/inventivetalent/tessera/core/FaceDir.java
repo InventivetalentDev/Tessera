@@ -3,12 +3,17 @@ package org.inventivetalent.tessera.core;
 import org.joml.Vector3i;
 
 /**
- * One of the six block-local face directions. Distinct from {@link HeadFace},
- * which is the player-head's UV layout — the FaceDir → HeadFace mapping is
- * what the assemble layer's right-rotation table picks.
+ * One of the six block-local face directions. Distinct from the plugin's
+ * internal {@code HeadFace}, which is the player-head's UV layout — the
+ * FaceDir → HeadFace mapping is what the assemble layer's right-rotation
+ * table picks.
  *
  * <p>Axis convention matches Minecraft block-space: +X = east, +Y = up,
  * +Z = south. {@link #DOWN} corresponds to NBT {@code "down"}, etc.
+ *
+ * <p>{@link #shade()} and {@link #jsonName()} exist for the plugin's bake
+ * pipeline; API consumers normally only need {@link #normal()} and
+ * {@link #isOutwardAt(int, int, int, int)}.
  */
 public enum FaceDir {
     DOWN ( 0, -1,  0),

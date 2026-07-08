@@ -17,15 +17,20 @@ subcommands — anyone with `tessera.command` can run every subcommand,
 including the bake-time tuners that invalidate the registry. Restrict
 the node to operators or a tightly-scoped admin group accordingly.
 
-## `/tessera test [material] [static]`
+## `/tessera test [material] [static|builtin]`
 
 Bake the requested material if it isn't already in the registry, then
 spawn a `FakeBlock` at the cell you're looking at.
 
 - `material` — defaults to `stone`. With or without `minecraft:` prefix.
-- `static` — optional flag. Spawns the FakeBlock without the shrink
-  animation and keeps it alive for five minutes so you can walk around
-  and inspect it.
+- `static` — optional flag. Spawns the FakeBlock without any animation
+  and keeps it alive for five minutes so you can walk around and
+  inspect it.
+- `builtin` — optional flag. Forces the built-in shrink animation even
+  when another plugin has registered a
+  [break-effect provider](/extension-api#replace-the-break-animation-api-v2);
+  without it the test goes through the same effect selection as a real
+  break.
 
 If the material isn't in `heads.json` and `mineskin.apiKey` is unset,
 the command refuses with a hint to configure the key first.

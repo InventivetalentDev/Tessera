@@ -61,6 +61,7 @@ public final class TesseraPlugin extends JavaPlugin {
     private ProgressSource progressBridge;
     private BackendClient backendClient;
     private Path addonsDir;
+    private BreakEffectProviders breakEffectProviders;
 
     @Override
     public void onEnable() {
@@ -173,6 +174,16 @@ public final class TesseraPlugin extends JavaPlugin {
         this.bakerExecutor = Executors.newFixedThreadPool(2, named("Tessera-Baker"));
         this.baker = new BlockBaker(getLogger(), () -> this.config.debug(), assets, mcVersion, registry, uploader, diskCache, pngDir, bakerExecutor);
 
+        // Break-effect provider slot (extension API v2): a third-party plugin
+        // may register a provider that replaces the built-in collapse effect;
+        // both break listeners consult this before running it. Registered as
+        // a Listener for PluginDisableEvent so a dying provider plugin is
+        // detached (and its claimed breaks despawned) automatically.
+        this.breakEffectProviders = new BreakEffectProviders(getLogger(),
+                () -> this.config.providerMaxEffectDurationMs(),
+                (task, delayTicks) -> getServer().getScheduler().runTaskLater(this, task, delayTicks));
+        getServer().getPluginManager().registerEvents(breakEffectProviders, this);
+
         // Public extension API: let third-party plugins read pre-baked block
         // data and request bakes (see org.inventivetalent.tessera.api). Exposed
         // via Bukkit's ServicesManager — consumers load TesseraApi.class. The
@@ -224,6 +235,7 @@ public final class TesseraPlugin extends JavaPlugin {
     public void onDisable() {
         if (progressBridge != null) progressBridge.shutdown();
         progressBridge = null;
+        if (breakEffectProviders != null) breakEffectProviders.shutdown();
         if (progressListener != null) progressListener.shutdown();
         if (itemFactory != null) itemFactory.clear();
         if (uploader != null) uploader.cancelAll();
@@ -309,6 +321,9 @@ public final class TesseraPlugin extends JavaPlugin {
     public Path addonsDir() { return addonsDir; }
 
     public HeadsRegistry registry() { return registry; }
+
+    /** Break-effect provider slot; both break listeners consult it before the built-in effect. */
+    public BreakEffectProviders breakEffectProviders() { return breakEffectProviders; }
 
     /**
      * Stable per-install identifier sent as {@code X-Tessera-Server-Id} so

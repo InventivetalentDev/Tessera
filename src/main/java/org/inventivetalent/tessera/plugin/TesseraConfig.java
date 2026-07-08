@@ -25,6 +25,7 @@ public record TesseraConfig(
         Set<String> enabledWorlds,
         Set<String> disabledWorlds,
         int maxConcurrentFakeBlocks,
+        long providerMaxEffectDurationMs,
         AnimationMode animationMode,
         CollapseStyle collapseStyle,
         int effectDurationMs,
@@ -101,6 +102,9 @@ public record TesseraConfig(
                 normalizeWorlds(readStringList(cfg, "worlds.enabled", "enabledWorlds", List.of("*"))),
                 normalizeWorlds(readStringList(cfg, "worlds.disabled", "disabledWorlds", List.of())),
                 readInt(cfg, "limits.maxConcurrentFakeBlocks", "maxConcurrentFakeBlocks", 8),
+                // Ceiling for externally provided break effects (api break-effect
+                // providers); the safety despawn fires this long after a claim.
+                cfg.getLong("limits.providerMaxEffectDurationMs", 10_000L),
                 mode,
                 style,
                 readInt(cfg, "animation.durationMs", "effectDurationMs", 600),

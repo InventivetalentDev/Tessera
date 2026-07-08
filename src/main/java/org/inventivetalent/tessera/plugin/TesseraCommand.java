@@ -44,7 +44,10 @@ import java.util.Set;
  * v1 command surface for testing the splitting/effect pipeline. Subcommands:
  *
  * <pre>
- *   /tessera test [material] [static]   bake (if needed) + spawn FakeBlock; "static" = no shrink
+ *   /tessera test [material] [static|builtin]  bake (if needed) + spawn FakeBlock; "static" = no
+ *                                       effect (linger for inspection), "builtin" = force the
+ *                                       built-in shrink even when a break-effect provider is
+ *                                       registered
  *   /tessera bake &lt;material&gt; [tint:#RRGGBB]
  *                                       bake without spawning; reports upload count + completion.
  *                                       Tint is required for biome-tinted blocks (grass, leaves,
@@ -130,7 +133,7 @@ public final class TesseraCommand implements CommandExecutor, TabCompleter {
     private static final List<String> PERM_KINDS = List.of("all", "head", "source", "tile");
     private static final List<String> CENTER_HINTS = List.of("-0.5", "0", "0.5", "reset");
     private static final List<String> FLOAT_HINTS = List.of("-90", "0", "90", "180", "270");
-    private static final List<String> STATIC_FLAG = List.of("static");
+    private static final List<String> TEST_FLAGS = List.of("static", "builtin");
     private static final List<String> TINT_HINT = List.of("tint:#");
 
     private static final List<String> HEAD_FACES = lower(HeadFace.values());
@@ -207,19 +210,21 @@ public final class TesseraCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("§cUnknown material: " + args[1]);
             return true;
         }
-        // Optional trailing "static" flag → spawn without the shrink effect.
-        // Useful when debugging texture / rotation - the FakeBlock lingers
-        // for STATIC_LIFETIME_TICKS so you can rotate around and inspect.
+        // Optional trailing flags:
+        //   "static"  → spawn without any effect and linger for inspection.
+        //   "builtin" → force the built-in shrink effect even when an
+        //               external break-effect provider is registered.
         boolean staticMode = false;
+        boolean builtinMode = false;
         for (int i = 2; i < args.length; i++) {
-            if (args[i].equalsIgnoreCase("static")) {
-                staticMode = true;
-                break;
-            }
+            if (args[i].equalsIgnoreCase("static")) staticMode = true;
+            if (args[i].equalsIgnoreCase("builtin")) builtinMode = true;
         }
         BlockKey key = blockKeyOf(mat);
         Location target = pickTargetLocation(p);
         boolean st = staticMode;
+        boolean bi = builtinMode;
+        org.bukkit.block.data.BlockData testData = mat.createBlockData();
 
         if (!registry.has(key)) {
             if (plugin.tesseraConfig().mineskinApiKey().isBlank()) {
@@ -238,24 +243,30 @@ public final class TesseraCommand implements CommandExecutor, TabCompleter {
                     return;
                 }
                 sender.sendMessage("§aBake complete; spawning" + (st ? " (static)" : "") + ".");
-                spawnTest(sender, p, key, target, st);
+                spawnTest(sender, p, key, testData, target, st, bi);
             }));
             return true;
         }
 
-        spawnTest(sender, p, key, target, st);
+        spawnTest(sender, p, key, testData, target, st, bi);
         return true;
     }
 
     /**
      * If {@code staticMode}, spawn and let it linger for ~30s without running
      * any effect — useful when debugging texture/rotation issues without
-     * being rushed by the shrink animation.
+     * being rushed by the shrink animation. Otherwise the spawn goes through
+     * the same effect selection as a real break — a registered break-effect
+     * provider gets first refusal unless {@code forceBuiltin}.
      */
-    private void spawnTest(CommandSender sender, Player p, BlockKey key, Location target, boolean staticMode) {
+    private void spawnTest(CommandSender sender, Player p, BlockKey key,
+                           org.bukkit.block.data.BlockData blockData, Location target,
+                           boolean staticMode, boolean forceBuiltin) {
         org.bukkit.util.Vector eyeDir = p.getEyeLocation().getDirection();
+        boolean fillInterior = plugin.tesseraConfig().fillInterior()
+                || (!staticMode && !forceBuiltin && plugin.breakEffectProviders().wantsInteriorFill());
         FakeBlock fb = factory.create(p, target, key, new org.joml.Quaternionf(),
-                plugin.tesseraConfig().fillInterior(), eyeDir);
+                fillInterior, eyeDir);
         if (fb.chunks().isEmpty()) {
             sender.sendMessage("§cFakeBlock has 0 chunks - heads.json entry for " + key + " is empty.");
             return;
@@ -269,6 +280,14 @@ public final class TesseraCommand implements CommandExecutor, TabCompleter {
             // after a /debug tilerot re-bakes and spawns the new one without
             // disturbing earlier ones.
             Bukkit.getScheduler().runTaskLater(plugin, fb::despawn, 5L * 60L * 20L);
+            return;
+        }
+        if (!forceBuiltin && plugin.breakEffectProviders().dispatch(fb,
+                new org.inventivetalent.tessera.api.effect.ShatterContext(
+                        p, eyeDir, blockData,
+                        org.inventivetalent.tessera.api.effect.ShatterContext.Mode.POST_BREAK))) {
+            sender.sendMessage("§aSpawned FakeBlock for " + key + " at " + formatLoc(target)
+                    + " §7(external break-effect provider)");
             return;
         }
         EffectContext ctx = new EffectContext(
@@ -1261,7 +1280,7 @@ public final class TesseraCommand implements CommandExecutor, TabCompleter {
         return switch (sub) {
             case "test" -> {
                 if (args.length == 2) yield matchMaterials(args[1]);
-                if (args.length == 3) yield match(args[2], STATIC_FLAG);
+                if (args.length == 3) yield match(args[2], TEST_FLAGS);
                 yield Collections.emptyList();
             }
             case "bake" -> {
