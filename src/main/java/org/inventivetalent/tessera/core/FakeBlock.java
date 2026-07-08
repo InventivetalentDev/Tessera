@@ -21,6 +21,7 @@ public final class FakeBlock {
     private final List<ChunkRef> chunks;
     private final Quaternionf blockRotation;
     private final TransportSession session;
+    private final List<Runnable> despawnCallbacks = new ArrayList<>(2);
     private boolean despawned = false;
 
     public FakeBlock(Location origin, BlockKey blockKey, int gridN, List<ChunkRef> chunks,
@@ -53,10 +54,39 @@ public final class FakeBlock {
      */
     public Quaternionf blockRotation() { return new Quaternionf(blockRotation); }
 
+    /**
+     * Runs {@code callback} when {@link #despawn()} executes — the hook for
+     * anything whose lifetime is tied to this FakeBlock (concurrency-slot
+     * release, bookkeeping). Runs immediately if already despawned. Callbacks
+     * fire exactly once, after the session closes, each guarded so one
+     * failure can't starve the rest. Main thread only.
+     */
+    public void onDespawn(Runnable callback) {
+        if (despawned) {
+            callback.run();
+            return;
+        }
+        despawnCallbacks.add(callback);
+    }
+
     /** Removes every spawned display handle. Idempotent. Must be called on the main thread. */
     public void despawn() {
         if (despawned) return;
         despawned = true;
-        session.close();
+        try {
+            session.close();
+        } finally {
+            // Callbacks run even when the transport teardown throws —
+            // whatever is keyed to this FakeBlock's lifetime (concurrency
+            // slot, registries) must not leak on a failed close.
+            for (Runnable r : despawnCallbacks) {
+                try {
+                    r.run();
+                } catch (RuntimeException ignored) {
+                    // A misbehaving callback must not block the others.
+                }
+            }
+            despawnCallbacks.clear();
+        }
     }
 }

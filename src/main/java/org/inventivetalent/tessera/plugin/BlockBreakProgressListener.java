@@ -279,6 +279,7 @@ public final class BlockBreakProgressListener implements Listener {
                         Math.floor(breakLoc.getX()), Math.floor(breakLoc.getY()), Math.floor(breakLoc.getZ()));
                 FakeBlock fb = new FakeBlock(origin, preload.bakeKey().block(), gridN,
                         new ArrayList<>(plan.frontRefs().values()), preload.blockRotation(), plan.session());
+                fb.onDespawn(active::decrementAndGet);
                 TrackedBreak tb = buildTrackedBreak(player.getUniqueId(),
                         preload.bakeKey().block(), fb, block.getBlockData(), eyeDir, plan);
                 tracker.put(posKey, tb);
@@ -425,6 +426,7 @@ public final class BlockBreakProgressListener implements Listener {
                 Math.floor(breakLoc.getX()), Math.floor(breakLoc.getY()), Math.floor(breakLoc.getZ()));
         FakeBlock fb = new FakeBlock(origin, key, gridN,
                 new ArrayList<>(plan.frontRefs().values()), blockRotation, plan.session());
+        fb.onDespawn(active::decrementAndGet);
 
         TrackedBreak tb = buildTrackedBreak(player.getUniqueId(), key, fb, blockData, eyeDir, plan);
         tracker.put(posKey, tb);
@@ -700,7 +702,10 @@ public final class BlockBreakProgressListener implements Listener {
         } catch (RuntimeException re) {
             plugin.getLogger().warning("despawn FakeBlock failed: " + re.getMessage());
         }
-        active.decrementAndGet();
+        // The concurrency slot is released by the FakeBlock's onDespawn
+        // callback (registered at spawn), not here — despawn() is idempotent
+        // and the callback fires exactly once regardless of which teardown
+        // path got there first.
     }
 
     private static void cancelReverseTask(TrackedBreak tb) {

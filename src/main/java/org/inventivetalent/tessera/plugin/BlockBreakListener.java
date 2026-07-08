@@ -137,11 +137,13 @@ public final class BlockBreakListener implements Listener {
             plugin.getLogger().warning("Failed to spawn FakeBlock for " + bakeKey + ": " + re.getMessage());
             return;
         }
+        // The concurrency slot is held for exactly the FakeBlock's lifetime:
+        // whoever despawns it (the effect's scheduled cleanup, plugin
+        // shutdown, ...) releases the slot, so effects of any duration can't
+        // wedge the cap or release it early.
+        fb.onDespawn(active::decrementAndGet);
 
         EffectContext ctx = new EffectContext(eyeDir, System.currentTimeMillis(), cfg.effectDurationMs(), plugin);
         new DirectionalShrinkEffect(cfg.collapseStyle()).applyTimed(fb, ctx);
-
-        long despawnTicks = (cfg.effectDurationMs() / 50L) + 5L;
-        plugin.getServer().getScheduler().runTaskLater(plugin, active::decrementAndGet, despawnTicks);
     }
 }
