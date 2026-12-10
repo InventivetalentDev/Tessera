@@ -6,8 +6,8 @@ Tessera is available in two flavours:
   in the bundled `heads-<gridN>.ztsra` resource out of the box. Anything
   else requires a [MineSkin](https://account.mineskin.org/keys/new/?name=Tessera&intendedUse=plugin_or_mod&projectLink=https%3A%2F%2Ftessera.inventivetalent.org) API key (subscription recommended)
   in `config.yml` so the plugin can bake new blocks on demand.
-- **Paid.** Sold on
-  [LemonSqueezy](https://inventivetalent.lemonsqueezy.com/checkout/buy/83b19253-6672-4dab-bb6f-67873446d26c).
+- **Paid.** Sold through
+  [Stripe](https://buy.stripe.com/7sYaEZ7288WW5M4g8k5wI01).
   Identical animation surface, but two ergonomic differences for server
   admins:
   1. **No MineSkin API key required.** Bakes route through our backend
@@ -27,15 +27,16 @@ Tessera is available in two flavours:
 - You're running a production server and want to skip the MineSkin
   signup, don't want to wait for new block-bakes, or want
   larger pre-baked grid sizes
-  without baking them yourself → [**paid version**](https://inventivetalent.lemonsqueezy.com/checkout/buy/83b19253-6672-4dab-bb6f-67873446d26c).
+  without baking them yourself → [**paid version**](https://buy.stripe.com/7sYaEZ7288WW5M4g8k5wI01).
 
 The bundled blocks render identically in both. Performance,
 configuration surface, and the rendering pipeline are unchanged.
 
 ## Installing the paid build
 
-1. [Purchase Tessera on LemonSqueezy](https://inventivetalent.lemonsqueezy.com/checkout/buy/83b19253-6672-4dab-bb6f-67873446d26c).
-   You'll receive your license key by email immediately after checkout.
+1. [Purchase Tessera Premium](https://buy.stripe.com/7sYaEZ7288WW5M4g8k5wI01).
+   Your license key is shown on screen right after checkout. It isn't sent
+   by email, so save it.
 2. Download the jar (any build — paid and free use the same artifact) and
    drop it into `plugins/`, exactly as you would for the free build.
 3. Open `plugins/Tessera/config.yml` (it's created on first start) and
@@ -82,7 +83,7 @@ break.
 
 Don't share the key — the backend logs every install ID that calls in
 with it, and a single key showing up across many distinct servers will
-get disabled from the LemonSqueezy dashboard. The next request after
+get disabled. The next request after
 revocation fails with a `403`.
 
 If you run several of your own servers, that's fine; the backend treats

@@ -30,7 +30,7 @@ Folia is **not** supported.
 [![modrinth](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/compact/available/modrinth_vector.svg)](https://modrinth.com/plugin/tessera)   
 [![spigot](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/compact/supported/spigot_vector.svg)](https://www.spigotmc.org/resources/tessera.135452/)
 
-Premium version available on [LemonSqueezy](https://inventivetalent.lemonsqueezy.com/checkout/buy/83b19253-6672-4dab-bb6f-67873446d26c) - [Learn more.](/paid-mode)
+Premium version available through [Stripe](https://buy.stripe.com/7sYaEZ7288WW5M4g8k5wI01) - [Learn more.](/paid-mode)
 
 ## Install
 

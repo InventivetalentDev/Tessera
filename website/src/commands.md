@@ -60,7 +60,7 @@ settings and new breaks pick up the new values.
 ## `/tessera archives list | download <id>` *(paid version only)*
 
 Browse and install pre-baked block archives served by the Tessera
-backend. Requires a valid LemonSqueezy license key in `license.key` —
+backend. Requires a valid license key in `license.key` —
 see [Paid version](/paid-mode) for the why.
 
 Without a license key configured the command does nothing.
